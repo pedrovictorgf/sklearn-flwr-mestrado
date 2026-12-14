@@ -6,6 +6,8 @@ from typing import Callable
 import torch.nn as nn
 import torch.nn.functional as F
 
+# Default number of input features: the 70 flow features. The PCA partitions have
+# fewer; the run config key num-features gives the number in use.
 N_FEATURES = 70
 N_CLASSES = 2
 
@@ -13,13 +15,13 @@ N_CLASSES = 2
 class CNN(nn.Module):
     """1D CNN over the flow features, treated as a single-channel sequence."""
 
-    def __init__(self):
+    def __init__(self, n_features=N_FEATURES):
         super(CNN, self).__init__()
         self.conv1 = nn.Conv1d(1, 16, kernel_size=3, padding=1)
         self.pool = nn.MaxPool1d(2)
         self.conv2 = nn.Conv1d(16, 32, kernel_size=3, padding=1)
-        # Two poolings: 70 -> 35 -> 17
-        self.fc1 = nn.Linear(32 * (N_FEATURES // 4), 64)
+        # Two poolings: 70 -> 35 -> 17 (25 -> 12 -> 6)
+        self.fc1 = nn.Linear(32 * (n_features // 4), 64)
         self.fc2 = nn.Linear(64, N_CLASSES)
 
     def forward(self, x):
@@ -34,9 +36,9 @@ class CNN(nn.Module):
 class MLP(nn.Module):
     """One hidden layer of 100 units, the default of scikit-learn's MLPClassifier."""
 
-    def __init__(self):
+    def __init__(self, n_features=N_FEATURES):
         super(MLP, self).__init__()
-        self.fc1 = nn.Linear(N_FEATURES, 100)
+        self.fc1 = nn.Linear(n_features, 100)
         self.fc2 = nn.Linear(100, N_CLASSES)
 
     def forward(self, x):
@@ -46,9 +48,9 @@ class MLP(nn.Module):
 class LogisticRegression(nn.Module):
     """Multinomial logistic regression: one linear layer over the flow features."""
 
-    def __init__(self):
+    def __init__(self, n_features=N_FEATURES):
         super(LogisticRegression, self).__init__()
-        self.linear = nn.Linear(N_FEATURES, N_CLASSES)
+        self.linear = nn.Linear(n_features, N_CLASSES)
 
     def forward(self, x):
         return self.linear(x)
@@ -57,9 +59,9 @@ class LogisticRegression(nn.Module):
 class LinearSVM(nn.Module):
     """Linear SVM: one linear layer, trained with hinge loss and an L2 penalty."""
 
-    def __init__(self):
+    def __init__(self, n_features=N_FEATURES):
         super(LinearSVM, self).__init__()
-        self.linear = nn.Linear(N_FEATURES, N_CLASSES)
+        self.linear = nn.Linear(n_features, N_CLASSES)
 
     def forward(self, x):
         return self.linear(x)
@@ -69,7 +71,7 @@ class LinearSVM(nn.Module):
 class ModelSpec:
     """How to build a model and the objective it is trained with."""
 
-    build: Callable[[], nn.Module]
+    build: Callable[..., nn.Module]  # takes n_features
     criterion: Callable[[], nn.Module] = nn.CrossEntropyLoss
     weight_decay: float = 0.0
 

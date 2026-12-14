@@ -11,13 +11,15 @@ cpus: 2
 clients:
   - data: sklearnexample/partitions/client_0.parquet
   - data: sklearnexample/partitions/client_1.parquet
-  - data: sklearnexample/partitions/client_2.parquet
-  - data: sklearnexample/partitions/client_3.parquet
-  - data: sklearnexample/partitions/client_4.parquet
-  - data: sklearnexample/partitions/client_5.parquet
+#  - data: sklearnexample/partitions/client_2.parquet
+#  - data: sklearnexample/partitions/client_3.parquet
+#  - data: sklearnexample/partitions/client_4.parquet
+#  - data: sklearnexample/partitions/client_5.parquet
 
 # Overrides of [tool.flwr.app.config] in pyproject.toml
 run-config:
   model: cnn
+  strategy: fedprox
+  proximal-mu: 0.05
   num-server-rounds: 3
   save-model: false

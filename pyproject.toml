@@ -28,11 +28,23 @@ clientapp = "sklearnexample.client_app:app"
 [tool.flwr.app.config]
 # One of the names in sklearnexample/models.py: cnn, mlp, logreg, svm
 model = "cnn"
+# One of the names in sklearnexample/strategies.py: fedavg, fedprox
+strategy = "fedavg"
+# Weight of the proximal term, used only by fedprox
+proximal-mu = 0.1
 num-server-rounds = 3
 fraction-evaluate = 1.0
 local-epochs = 1
 learning-rate = 0.01
 batch-size = 256
+# Fraction of the local train split used for training, stratified by class
+train-fraction = 1.0
+# Weight the loss of each class by the inverse of its frequency in the local train split
+class-weights = false
+# Seed of the initial global model and of the shuffling of the clients
+seed = 42
+# Number of input features of the model: 70, or the components of a PCA partition
+num-features = 70
 save-model = false
 # Where results.json and the model are written; empty means results/<timestamp>
 output-dir = ""

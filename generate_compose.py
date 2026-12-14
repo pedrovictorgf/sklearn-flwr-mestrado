@@ -12,6 +12,7 @@ It prints the value to pass to `flwr run --run-config`.
 
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,9 @@ FLWR_VERSION = "1.39.0"
 SUPEREXEC_IMAGE = "flwr_superexec:0.0.1"
 SUPERLINK_FLEET_PORT = 9092
 SUPERLINK_RUNTIME_PORT = 8000  # also published to the host, for `flwr run`
+# Host port the runtime API is published on: run_experiment.sh sets it per slot so
+# that two experiments can run side by side
+HOST_RUNTIME_PORT = int(os.environ.get("HOST_RUNTIME_PORT", SUPERLINK_RUNTIME_PORT))
 SUPERNODE_PORT = 9094
 CONTAINER_DATA_PATH = "/data/client.parquet"
 CONTAINER_RESULTS_DIR = "/results"
@@ -57,7 +61,7 @@ def build_compose(config: dict, run_dir: Path) -> dict:
         "superlink": {
             "image": f"flwr/superlink:{FLWR_VERSION}",
             "command": ["--insecure", "--host", "0.0.0.0", "--isolation", "process"],
-            "ports": [f"{SUPERLINK_RUNTIME_PORT}:{SUPERLINK_RUNTIME_PORT}"],
+            "ports": [f"{HOST_RUNTIME_PORT}:{SUPERLINK_RUNTIME_PORT}"],
         },
         "superexec-serverapp": {
             **superexec,

@@ -20,6 +20,10 @@
 #   SKIP_BUILD=1   do not rebuild the SuperExec image
 #   KEEP_RUNNING=1 leave the containers up after the run
 #   DRY_RUN=1      generate the run directory and only print the commands
+#   SLOT=N         run beside other experiments: slot N > 0 uses its own compose
+#                  project, host port 8000 + N and the `flwr` connection
+#                  local-deployment-N (added to ~/.flwr/config.toml if missing).
+#                  Build the image first, then start slots with SKIP_BUILD=1.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,10 +35,18 @@ case "${1:-}" in
 esac
 
 DOCKER="${DOCKER:-sudo docker}"
+SLOT="${SLOT:-0}"
 COMPOSE_PROJECT="flwr-experiment"
 SUPERLINK_CONNECTION="local-deployment"  # entry in ~/.flwr/config.toml
 SUPERLINK_PORT=8000
 RUN_DIR="$PROJECT_DIR/results/$(date +%Y%m%d-%H%M%S)"
+if [ "$SLOT" != 0 ]; then
+    COMPOSE_PROJECT="flwr-experiment-$SLOT"
+    SUPERLINK_CONNECTION="local-deployment-$SLOT"
+    SUPERLINK_PORT=$((8000 + SLOT))
+    RUN_DIR="$RUN_DIR-s$SLOT"
+fi
+export HOST_RUNTIME_PORT="$SUPERLINK_PORT"
 
 FLWR="flwr"
 PYTHON="python3"
@@ -47,7 +59,8 @@ if [ -x "$PROJECT_DIR/.venv/bin/python" ]; then PYTHON="$PROJECT_DIR/.venv/bin/p
 AS_USER=()
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
     DOCKER="docker"
-    AS_USER=(sudo -u "$SUDO_USER" -H)
+    # sudo resets the environment; keep the unbuffered output of run_all.sh
+    AS_USER=(sudo -u "$SUDO_USER" -H env "PYTHONUNBUFFERED=${PYTHONUNBUFFERED:-}")
 fi
 
 run() {
@@ -88,8 +101,17 @@ wait_for_port() {
     return 1
 }
 
+# The connection of a slot, in the config of the user that runs `flwr`
+if [ "$SLOT" != 0 ]; then
+    FLWR_CONFIG_FILE="$(eval echo "~${SUDO_USER:-$USER}")/.flwr/config.toml"
+    if ! grep -q "^\[superlink\.$SUPERLINK_CONNECTION\]" "$FLWR_CONFIG_FILE" 2>/dev/null; then
+        printf '\n[superlink.%s]\naddress = "127.0.0.1:%s"\ninsecure = true\n' \
+            "$SUPERLINK_CONNECTION" "$SUPERLINK_PORT" >> "$FLWR_CONFIG_FILE"
+    fi
+fi
+
 # Write compose.yaml, experiment.yaml and run_info.json into the run directory
-RUN_CONFIG="$("${AS_USER[@]}" "$PYTHON" generate_compose.py "$CONFIG" "$RUN_DIR")"
+RUN_CONFIG="$("${AS_USER[@]}" env HOST_RUNTIME_PORT="$HOST_RUNTIME_PORT" "$PYTHON" generate_compose.py "$CONFIG" "$RUN_DIR")"
 # The ServerApp container runs as a different user and must be able to write here
 chmod a+rwx "$RUN_DIR"
 

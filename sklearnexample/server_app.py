@@ -7,10 +7,10 @@ from pathlib import Path
 import torch
 from flwr.app import ArrayRecord, ConfigRecord, Context
 from flwr.serverapp import Grid, ServerApp
-from flwr.serverapp.strategy import FedAvg
 
 from sklearnexample.metrics import MetricsCollector
 from sklearnexample.models import get_model_spec
+from sklearnexample.strategies import build_strategy
 
 # Create ServerApp
 app = ServerApp()
@@ -25,20 +25,24 @@ def main(grid: Grid, context: Context) -> None:
     num_rounds: int = context.run_config["num-server-rounds"]
     lr: float = context.run_config["learning-rate"]
 
-    # Load global model
-    global_model = get_model_spec(context.run_config["model"]).build()
+    # Load global model, with a fixed seed so that every run starts from the same
+    # initial weights for a given model and seed
+    torch.manual_seed(context.run_config["seed"])
+    global_model = get_model_spec(context.run_config["model"]).build(
+        n_features=context.run_config["num-features"])
     arrays = ArrayRecord(global_model.state_dict())
 
-    # Initialize FedAvg strategy
+    # Initialize the strategy
     collector = MetricsCollector()
-    strategy = FedAvg(
+    strategy = build_strategy(
+        context.run_config,
         fraction_train=1.0,
         fraction_evaluate=fraction_evaluate,
         train_metrics_aggr_fn=collector.aggregate_train,
         evaluate_metrics_aggr_fn=collector.aggregate_evaluate,
     )
 
-    # Start strategy, run FedAvg for `num_rounds`
+    # Start strategy, run it for `num_rounds`
     started_at = datetime.now(timezone.utc)
     collector.start()
     result = strategy.start(
